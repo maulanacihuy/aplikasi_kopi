@@ -1,0 +1,22 @@
+{
+  "name": "aplikasi_kopi",
+  "version": "1.0.0",
+  "description": "AVE COFFEE - Sistem Jualan Biji Kopi (Frontend & Node.js Backend)",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/maulanacihuy/aplikasi_kopi.git"
+  },
+  "keywords": ["coffee", "ecommerce", "nodejs", "express", "sqlite"],
+  "type": "commonjs",
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "cors": "^2.8.5",
+    "express": "^5.1.0",
+    "jsonwebtoken": "^9.0.2"
+  }
+}
