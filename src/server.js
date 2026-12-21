@@ -2,7 +2,7 @@ const path = require('node:path');
 const express = require('express');
 const cors = require('cors');
 
-require('./db');
+const { db, initializeDatabase } = require('./db');
 
 const authRoutes = require('./routes/auth');
 const productRoutes = require('./routes/products');
@@ -43,9 +43,17 @@ app.use((err, _req, res, _next) => {
 });
 
 if (require.main === module) {
-  app.listen(PORT, () => {
-    console.log(`AVE COFFEE server berjalan di http://localhost:${PORT}`);
-  });
+  initializeDatabase()
+    .then(() => {
+      app.listen(PORT, '0.0.0.0', () => {
+        console.log(`AVE COFFEE server berjalan di http://localhost:${PORT}`);
+      });
+    })
+    .catch(async (error) => {
+      console.error('Gagal menginisialisasi database MySQL:', error);
+      await db.end();
+      process.exitCode = 1;
+    });
 }
 
 module.exports = { app };

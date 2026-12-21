@@ -1,9 +1,9 @@
 # AVE COFFEE — Aplikasi Jualan Biji Kopi
 
-Aplikasi web Full-Stack (Frontend + Node.js REST API + SQLite) untuk sistem jualan biji kopi **AVE COFFEE** sesuai desain Figma (`Sistem jualan kopi`), mencakup alur **Customer** dan **Admin**.
+Aplikasi web Full-Stack (Frontend + Node.js REST API + MySQL) untuk sistem jualan biji kopi **AVE COFFEE** sesuai desain Figma (`Sistem jualan kopi`), mencakup alur **Customer** dan **Admin**.
 
 ## Teknologi
-- **Backend**: Node.js, Express 5, SQLite (`node:sqlite`), JWT (`jsonwebtoken`), `bcryptjs`
+- **Backend**: Node.js, Express 5, MySQL (`mysql2`), JWT (`jsonwebtoken`), `bcryptjs`
 - **Frontend**: HTML5, Vanilla CSS (tema krem/cokelat kopi AVE COFFEE), Vanilla JavaScript ES Modules (SPA)
 
 ## Cara Menjalankan
@@ -11,10 +11,11 @@ Aplikasi web Full-Stack (Frontend + Node.js REST API + SQLite) untuk sistem jual
 npm install
 npm start
 ```
-Server berjalan di `http://localhost:3000`.
+Server berjalan di `http://localhost:3000`. Konfigurasi MySQL dapat diatur
+melalui `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, dan `DB_PASSWORD`.
 
 ## Akun Demo (Seed Awal)
-- **Customer**: `arya@avecoffee.id` / `customer123` (atau daftar akun baru di `/register`)
+- **Customer**: `arya@avecoffee.id` / `arya123` (atau daftar akun baru di `/register`)
 - **Admin**: `admin@avecoffee.id` / `admin123` (login di `/admin/login`)
 
 ## Daftar Endpoint API (`/api`)

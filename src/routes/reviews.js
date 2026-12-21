@@ -4,12 +4,12 @@ const { authenticate } = require('../middleware/auth');
 
 const router = express.Router();
 
-router.get('/', (_req, res) => {
-  const reviews = db.prepare('SELECT * FROM reviews ORDER BY id DESC').all();
+router.get('/', async (_req, res) => {
+  const reviews = await db.all('SELECT * FROM reviews ORDER BY id DESC');
   return res.json({ reviews });
 });
 
-router.post('/', authenticate, (req, res) => {
+router.post('/', authenticate, async (req, res) => {
   const { order_id, product_name, comment } = req.body || {};
   if (!comment || !String(comment).trim()) {
     return res.status(400).json({ error: 'Ulasan tidak boleh kosong.' });
@@ -19,7 +19,10 @@ router.post('/', authenticate, (req, res) => {
   let resolvedOrderId = order_id ? Number(order_id) : null;
 
   if (resolvedOrderId && !resolvedProductName) {
-    const items = db.prepare('SELECT product_name FROM order_items WHERE order_id = ?').all(resolvedOrderId);
+    const items = await db.all(
+      'SELECT product_name FROM order_items WHERE order_id = ?',
+      [resolvedOrderId],
+    );
     if (items.length > 0) {
       resolvedProductName = items.map((i) => i.product_name).join(', ');
     }
@@ -33,11 +36,20 @@ router.post('/', authenticate, (req, res) => {
     .trim()
     .toUpperCase();
 
-  const result = db
-    .prepare('INSERT INTO reviews (user_id, order_id, product_name, customer_name, comment) VALUES (?, ?, ?, ?, ?)')
-    .run(req.user.id, resolvedOrderId, resolvedProductName, customerName, String(comment).trim());
+  const result = await db.run(
+    'INSERT INTO reviews (user_id, order_id, product_name, customer_name, comment) VALUES (?, ?, ?, ?, ?)',
+    [
+      req.user.id,
+      resolvedOrderId,
+      resolvedProductName,
+      customerName,
+      String(comment).trim(),
+    ],
+  );
 
-  const created = db.prepare('SELECT * FROM reviews WHERE id = ?').get(result.lastInsertRowid);
+  const created = await db.get('SELECT * FROM reviews WHERE id = ?', [
+    result.insertId,
+  ]);
   return res.status(201).json({ review: created });
 });
 

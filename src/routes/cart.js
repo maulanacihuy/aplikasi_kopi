@@ -4,10 +4,9 @@ const { authenticate } = require('../middleware/auth');
 
 const router = express.Router();
 
-function getCartPayload(userId) {
-  const items = db
-    .prepare(
-      `SELECT
+async function getCartPayload(userId) {
+  const items = await db.all(
+    `SELECT
          c.id AS cart_item_id,
          c.product_id,
          c.quantity,
@@ -22,11 +21,14 @@ function getCartPayload(userId) {
        FROM cart_items c
        JOIN products p ON p.id = c.product_id
        WHERE c.user_id = ?
-       ORDER BY c.id ASC`
-    )
-    .all(userId);
+       ORDER BY c.id ASC`,
+    [userId],
+  );
 
-  const subtotalAmount = items.reduce((sum, item) => sum + item.subtotal, 0);
+  const subtotalAmount = items.reduce(
+    (sum, item) => sum + Number(item.subtotal),
+    0,
+  );
   const deliveryFee = 0;
   const totalAmount = subtotalAmount + deliveryFee;
 
@@ -38,16 +40,16 @@ function getCartPayload(userId) {
   };
 }
 
-router.get('/', authenticate, (req, res) => {
-  return res.json(getCartPayload(req.user.id));
+router.get('/', authenticate, async (req, res) => {
+  return res.json(await getCartPayload(req.user.id));
 });
 
-router.post('/items', authenticate, (req, res) => {
+router.post('/items', authenticate, async (req, res) => {
   const { productId, quantity = 1 } = req.body || {};
   const pid = Number(productId);
   const qty = Math.max(1, Number.parseInt(quantity, 10) || 1);
 
-  const product = db.prepare('SELECT * FROM products WHERE id = ?').get(pid);
+  const product = await db.get('SELECT * FROM products WHERE id = ?', [pid]);
   if (!product) {
     return res.status(404).json({ error: 'Produk tidak ditemukan.' });
   }
@@ -55,9 +57,10 @@ router.post('/items', authenticate, (req, res) => {
     return res.status(400).json({ error: `Stok ${product.name} sedang habis.` });
   }
 
-  const existing = db
-    .prepare('SELECT * FROM cart_items WHERE user_id = ? AND product_id = ?')
-    .get(req.user.id, pid);
+  const existing = await db.get(
+    'SELECT * FROM cart_items WHERE user_id = ? AND product_id = ?',
+    [req.user.id, pid],
+  );
 
   const targetQty = (existing ? existing.quantity : 0) + qty;
   if (targetQty > product.stock) {
@@ -65,19 +68,21 @@ router.post('/items', authenticate, (req, res) => {
   }
 
   if (existing) {
-    db.prepare('UPDATE cart_items SET quantity = ? WHERE id = ?').run(targetQty, existing.id);
+    await db.run('UPDATE cart_items SET quantity = ? WHERE id = ?', [
+      targetQty,
+      existing.id,
+    ]);
   } else {
-    db.prepare('INSERT INTO cart_items (user_id, product_id, quantity) VALUES (?, ?, ?)').run(
-      req.user.id,
-      pid,
-      qty
+    await db.run(
+      'INSERT INTO cart_items (user_id, product_id, quantity) VALUES (?, ?, ?)',
+      [req.user.id, pid, qty],
     );
   }
 
-  return res.json(getCartPayload(req.user.id));
+  return res.json(await getCartPayload(req.user.id));
 });
 
-router.patch('/items/:productId', authenticate, (req, res) => {
+router.patch('/items/:productId', authenticate, async (req, res) => {
   const pid = Number(req.params.productId);
   const qty = Number.parseInt(req.body?.quantity, 10);
 
@@ -85,20 +90,21 @@ router.patch('/items/:productId', authenticate, (req, res) => {
     return res.status(400).json({ error: 'Jumlah tidak valid.' });
   }
 
-  const existing = db
-    .prepare('SELECT * FROM cart_items WHERE user_id = ? AND product_id = ?')
-    .get(req.user.id, pid);
+  const existing = await db.get(
+    'SELECT * FROM cart_items WHERE user_id = ? AND product_id = ?',
+    [req.user.id, pid],
+  );
 
   if (!existing) {
     return res.status(404).json({ error: 'Item tidak ada di keranjang.' });
   }
 
   if (qty <= 0) {
-    db.prepare('DELETE FROM cart_items WHERE id = ?').run(existing.id);
-    return res.json(getCartPayload(req.user.id));
+    await db.run('DELETE FROM cart_items WHERE id = ?', [existing.id]);
+    return res.json(await getCartPayload(req.user.id));
   }
 
-  const product = db.prepare('SELECT * FROM products WHERE id = ?').get(pid);
+  const product = await db.get('SELECT * FROM products WHERE id = ?', [pid]);
   if (!product) {
     return res.status(404).json({ error: 'Produk tidak ditemukan.' });
   }
@@ -107,14 +113,20 @@ router.patch('/items/:productId', authenticate, (req, res) => {
     return res.status(400).json({ error: `Stok ${product.name} hanya tersisa ${product.stock}.` });
   }
 
-  db.prepare('UPDATE cart_items SET quantity = ? WHERE id = ?').run(qty, existing.id);
-  return res.json(getCartPayload(req.user.id));
+  await db.run('UPDATE cart_items SET quantity = ? WHERE id = ?', [
+    qty,
+    existing.id,
+  ]);
+  return res.json(await getCartPayload(req.user.id));
 });
 
-router.delete('/items/:productId', authenticate, (req, res) => {
+router.delete('/items/:productId', authenticate, async (req, res) => {
   const pid = Number(req.params.productId);
-  db.prepare('DELETE FROM cart_items WHERE user_id = ? AND product_id = ?').run(req.user.id, pid);
-  return res.json(getCartPayload(req.user.id));
+  await db.run('DELETE FROM cart_items WHERE user_id = ? AND product_id = ?', [
+    req.user.id,
+    pid,
+  ]);
+  return res.json(await getCartPayload(req.user.id));
 });
 
 module.exports = router;

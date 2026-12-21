@@ -15,7 +15,7 @@ function sanitizeUser(user) {
   };
 }
 
-router.post('/register', (req, res) => {
+router.post('/register', async (req, res) => {
   const { nama_lengkap, username, email, password } = req.body || {};
 
   if (!nama_lengkap || !username || !email || !password) {
@@ -27,17 +27,34 @@ router.post('/register', (req, res) => {
   }
 
   const normalizedEmail = String(email).trim().toLowerCase();
-  const existing = db.prepare('SELECT id FROM users WHERE LOWER(email) = ?').get(normalizedEmail);
+  const existing = await db.get('SELECT id FROM users WHERE LOWER(email) = ?', [
+    normalizedEmail,
+  ]);
   if (existing) {
     return res.status(409).json({ error: 'Email sudah terdaftar. Silakan login.' });
   }
 
   const passwordHash = bcrypt.hashSync(String(password), 10);
-  const result = db
-    .prepare('INSERT INTO users (nama_lengkap, username, email, password_hash, role) VALUES (?, ?, ?, ?, ?)')
-    .run(String(nama_lengkap).trim(), String(username).trim(), normalizedEmail, passwordHash, 'customer');
+  let result;
+  try {
+    result = await db.run(
+      'INSERT INTO users (nama_lengkap, username, email, password_hash, role) VALUES (?, ?, ?, ?, ?)',
+      [
+        String(nama_lengkap).trim(),
+        String(username).trim(),
+        normalizedEmail,
+        passwordHash,
+        'customer',
+      ],
+    );
+  } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({ error: 'Email sudah terdaftar. Silakan login.' });
+    }
+    throw error;
+  }
 
-  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(result.lastInsertRowid);
+  const user = await db.get('SELECT * FROM users WHERE id = ?', [result.insertId]);
   const token = signToken(user);
 
   return res.status(201).json({
@@ -46,14 +63,16 @@ router.post('/register', (req, res) => {
   });
 });
 
-router.post('/login', (req, res) => {
+router.post('/login', async (req, res) => {
   const { email, password } = req.body || {};
   if (!email || !password) {
     return res.status(400).json({ error: 'Email dan password wajib diisi.' });
   }
 
   const normalizedEmail = String(email).trim().toLowerCase();
-  const user = db.prepare('SELECT * FROM users WHERE LOWER(email) = ?').get(normalizedEmail);
+  const user = await db.get('SELECT * FROM users WHERE LOWER(email) = ?', [
+    normalizedEmail,
+  ]);
   if (!user || !bcrypt.compareSync(String(password), user.password_hash)) {
     return res.status(401).json({ error: 'Email atau password salah.' });
   }
@@ -69,14 +88,16 @@ router.post('/login', (req, res) => {
   });
 });
 
-router.post('/admin/login', (req, res) => {
+router.post('/admin/login', async (req, res) => {
   const { email, password } = req.body || {};
   if (!email || !password) {
     return res.status(400).json({ error: 'Email dan password wajib diisi.' });
   }
 
   const normalizedEmail = String(email).trim().toLowerCase();
-  const user = db.prepare('SELECT * FROM users WHERE LOWER(email) = ?').get(normalizedEmail);
+  const user = await db.get('SELECT * FROM users WHERE LOWER(email) = ?', [
+    normalizedEmail,
+  ]);
   if (!user || !bcrypt.compareSync(String(password), user.password_hash)) {
     return res.status(401).json({ error: 'Email atau password admin salah.' });
   }
@@ -92,8 +113,8 @@ router.post('/admin/login', (req, res) => {
   });
 });
 
-router.get('/me', authenticate, (req, res) => {
-  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+router.get('/me', authenticate, async (req, res) => {
+  const user = await db.get('SELECT * FROM users WHERE id = ?', [req.user.id]);
   if (!user) {
     return res.status(404).json({ error: 'Pengguna tidak ditemukan.' });
   }

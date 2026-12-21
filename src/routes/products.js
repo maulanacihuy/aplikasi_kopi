@@ -4,20 +4,22 @@ const { authenticate, requireAdmin } = require('../middleware/auth');
 
 const router = express.Router();
 
-router.get('/', (_req, res) => {
-  const products = db.prepare('SELECT * FROM products ORDER BY id ASC').all();
+router.get('/', async (_req, res) => {
+  const products = await db.all('SELECT * FROM products ORDER BY id ASC');
   return res.json({ products });
 });
 
-router.get('/:id', (req, res) => {
-  const product = db.prepare('SELECT * FROM products WHERE id = ?').get(Number(req.params.id));
+router.get('/:id', async (req, res) => {
+  const product = await db.get('SELECT * FROM products WHERE id = ?', [
+    Number(req.params.id),
+  ]);
   if (!product) {
     return res.status(404).json({ error: 'Produk tidak ditemukan.' });
   }
   return res.json({ product });
 });
 
-router.post('/', authenticate, requireAdmin, (req, res) => {
+router.post('/', authenticate, requireAdmin, async (req, res) => {
   const { sku, name, display_name, weight, price, stock, roast_level, notes } = req.body || {};
 
   if (!sku || (!name && !display_name)) {
@@ -25,7 +27,9 @@ router.post('/', authenticate, requireAdmin, (req, res) => {
   }
 
   const normalizedSku = String(sku).trim().toUpperCase();
-  const existing = db.prepare('SELECT id FROM products WHERE UPPER(sku) = ?').get(normalizedSku);
+  const existing = await db.get('SELECT id FROM products WHERE UPPER(sku) = ?', [
+    normalizedSku,
+  ]);
   if (existing) {
     return res.status(409).json({ error: `SKU ${normalizedSku} sudah digunakan.` });
   }
@@ -39,29 +43,38 @@ router.post('/', authenticate, requireAdmin, (req, res) => {
     .trim()
     .toUpperCase();
 
-  const result = db
-    .prepare(
+  let result;
+  try {
+    result = await db.run(
       `INSERT INTO products (sku, name, display_name, weight, price, stock, roast_level, notes, image_url)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, '/assets/pouch.svg')`
-    )
-    .run(
-      normalizedSku,
-      shortName,
-      cleanDisplayName,
-      String(weight || '200g').trim(),
-      parsedPrice,
-      parsedStock,
-      String(roast_level || 'MEDIUM ROAST').trim(),
-      String(notes || 'NOTES: HINTS OF CARAMEL, HAZELNUT').trim()
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, '/assets/pouch.svg')`,
+      [
+        normalizedSku,
+        shortName,
+        cleanDisplayName,
+        String(weight || '200g').trim(),
+        parsedPrice,
+        parsedStock,
+        String(roast_level || 'MEDIUM ROAST').trim(),
+        String(notes || 'NOTES: HINTS OF CARAMEL, HAZELNUT').trim(),
+      ],
     );
+  } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({ error: `SKU ${normalizedSku} sudah digunakan.` });
+    }
+    throw error;
+  }
 
-  const created = db.prepare('SELECT * FROM products WHERE id = ?').get(result.lastInsertRowid);
+  const created = await db.get('SELECT * FROM products WHERE id = ?', [
+    result.insertId,
+  ]);
   return res.status(201).json({ product: created });
 });
 
-router.put('/:id', authenticate, requireAdmin, (req, res) => {
+router.put('/:id', authenticate, requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
-  const existing = db.prepare('SELECT * FROM products WHERE id = ?').get(id);
+  const existing = await db.get('SELECT * FROM products WHERE id = ?', [id]);
   if (!existing) {
     return res.status(404).json({ error: 'Produk tidak ditemukan.' });
   }
@@ -70,7 +83,10 @@ router.put('/:id', authenticate, requireAdmin, (req, res) => {
   const nextSku = sku ? String(sku).trim().toUpperCase() : existing.sku;
 
   if (nextSku !== existing.sku) {
-    const duplicate = db.prepare('SELECT id FROM products WHERE UPPER(sku) = ? AND id != ?').get(nextSku, id);
+    const duplicate = await db.get(
+      'SELECT id FROM products WHERE UPPER(sku) = ? AND id != ?',
+      [nextSku, id],
+    );
     if (duplicate) {
       return res.status(409).json({ error: `SKU ${nextSku} sudah digunakan produk lain.` });
     }
@@ -88,24 +104,42 @@ router.put('/:id', authenticate, requireAdmin, (req, res) => {
   const nextRoast = roast_level ? String(roast_level).trim() : existing.roast_level;
   const nextNotes = notes ? String(notes).trim() : existing.notes;
 
-  db.prepare(
-    `UPDATE products
-     SET sku = ?, name = ?, display_name = ?, weight = ?, price = ?, stock = ?, roast_level = ?, notes = ?, updated_at = datetime('now')
-     WHERE id = ?`
-  ).run(nextSku, nextName, nextDisplayName, nextWeight, nextPrice, nextStock, nextRoast, nextNotes, id);
+  try {
+    await db.run(
+      `UPDATE products
+       SET sku = ?, name = ?, display_name = ?, weight = ?, price = ?, stock = ?, roast_level = ?, notes = ?, updated_at = CURRENT_TIMESTAMP
+       WHERE id = ?`,
+      [
+        nextSku,
+        nextName,
+        nextDisplayName,
+        nextWeight,
+        nextPrice,
+        nextStock,
+        nextRoast,
+        nextNotes,
+        id,
+      ],
+    );
+  } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({ error: `SKU ${nextSku} sudah digunakan produk lain.` });
+    }
+    throw error;
+  }
 
-  const updated = db.prepare('SELECT * FROM products WHERE id = ?').get(id);
+  const updated = await db.get('SELECT * FROM products WHERE id = ?', [id]);
   return res.json({ product: updated });
 });
 
-router.delete('/:id', authenticate, requireAdmin, (req, res) => {
+router.delete('/:id', authenticate, requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
-  const existing = db.prepare('SELECT * FROM products WHERE id = ?').get(id);
+  const existing = await db.get('SELECT * FROM products WHERE id = ?', [id]);
   if (!existing) {
     return res.status(404).json({ error: 'Produk tidak ditemukan.' });
   }
 
-  db.prepare('DELETE FROM products WHERE id = ?').run(id);
+  await db.run('DELETE FROM products WHERE id = ?', [id]);
   return res.json({ deleted: true, id });
 });
 
